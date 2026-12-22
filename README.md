@@ -47,11 +47,12 @@ Everything T3 Code does is still here: worktrees for each chat, diffs, commits a
 
 Get the file for your computer from [Releases](https://github.com/Saijayaranjan/HotBox/releases/latest).
 
-| Computer                 | File                   |
-| ------------------------ | ---------------------- |
+| Computer                 | File                     |
+| ------------------------ | ------------------------ |
 | Mac with Apple silicon   | `HotBox-1.0.0-arm64.dmg` |
-| Mac with an Intel chip   | `HotBox-1.0.0-x64.dmg`   |
-| Windows 10 or 11, 64-bit | `HotBox-1.0.0-x64.exe` |
+| Windows 10 or 11, 64-bit | `HotBox-1.0.0-x64.exe`   |
+
+A version for Macs with an Intel chip is on the way.
 
 **Windows:** the installer is not signed yet, so SmartScreen may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
