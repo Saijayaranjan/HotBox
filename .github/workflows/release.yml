@@ -158,4 +158,7 @@ jobs:
       - name: Draft it
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/* --draft --title "HotBox ${GITHUB_REF_NAME#v}" --generate-notes
+        run: |
+          # Publishing a release by hand also pushes its tag; leave that release alone.
+          gh release view "$GITHUB_REF_NAME" && exit 0
+          gh release create "$GITHUB_REF_NAME" out/* --draft --title "HotBox ${GITHUB_REF_NAME#v}" --generate-notes

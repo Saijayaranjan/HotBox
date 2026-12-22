@@ -1,0 +1,42 @@
+name: Attach the Windows build
+
+# Moves a finished, tested Windows build from a Release run onto a draft release.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Id of the Release run that built it
+        required: true
+      tag:
+        description: Draft release to attach it to
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.run }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - run: |
+          gh run download "$RUN" -n hotbox-win-x64 -D win
+          find win -type f -exec ls -la {} +
+          dir=$(dirname "$(find win -name latest.yml)")
+          cd "$dir"
+          cat latest.yml
+          exe=$(ls HotBox-*.exe)
+          want=$(awk '/^sha512:/{print $2}' latest.yml)
+          got=$(openssl dgst -sha512 -binary "$exe" | base64 -w0)
+          [ "$want" = "$got" ] || { echo "The feed does not match the installer"; exit 1; }
+          gh release upload "$TAG" "$exe" "$exe.blockmap" latest.yml --clobber
+          mkdir -p "$GITHUB_WORKSPACE/shot" && cp windows-screenshot.png "$GITHUB_WORKSPACE/shot/"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-screenshot
+          path: shot
