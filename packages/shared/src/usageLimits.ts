@@ -150,16 +150,38 @@ export function exhaustedUsageWindow(
   }
 }
 
+function fiveHourWindow(window: ServerProviderUsageWindow) {
+  return window.kind === "session" && window.windowDurationMins === 300;
+}
+
+export function codexSessionFull(provider: ServerProvider, now: number) {
+  return (
+    provider.driver === "codex" &&
+    provider.usageLimits?.windows.some(
+      (window) =>
+        fiveHourWindow(window) &&
+        window.usedPercent >= 100 &&
+        (!window.resetsAt || Date.parse(window.resetsAt) > now),
+    )
+  );
+}
+
+function usageForRanking(window: ServerProviderUsageWindow | undefined, now: number) {
+  if (!window) return Infinity;
+  if (window.resetsAt && Date.parse(window.resetsAt) <= now) return 0;
+  return window.usedPercent ?? Infinity;
+}
+
 export function nextCodexAccount(
   selection: ModelSelection,
   providers: readonly ServerProvider[],
   settings: ServerSettings,
   projectId: ProjectId | null,
   now: number,
+  busyInstances: ReadonlySet<ProviderInstanceId> = new Set(),
 ): ModelSelection | null {
   if (!settings.autoSwitchCodexAccounts) return null;
-  const index = providers.findIndex((entry) => entry.instanceId === selection.instanceId);
-  const current = providers[index];
+  const current = providers.find((entry) => entry.instanceId === selection.instanceId);
   const group = current?.continuation?.groupKey;
   const isLogin = (entry: ServerProvider) =>
     entry.driver === "codex" &&
@@ -171,32 +193,24 @@ export function nextCodexAccount(
     !entry.auth.endpoint &&
     !entry.auth.endpointUnknown &&
     resolveProjectProviderInstanceEnabled(settings, projectId, entry.instanceId);
-  if (
-    !current ||
-    !group ||
-    !isLogin(current) ||
-    !current.usageLimits?.windows.some(
-      (window) =>
-        window.kind === "session" &&
-        window.windowDurationMins === 300 &&
-        window.usedPercent >= 100 &&
-        (!window.resetsAt || Date.parse(window.resetsAt) > now),
-    )
-  )
-    return null;
+  if (!current || !group || !isLogin(current) || !codexSessionFull(current, now)) return null;
 
+  const resolveKey = accountKeyResolver(providers.map(nativeReport));
+  const loginKey = (provider: ServerProvider) =>
+    resolveKey(nativeReport(provider)) ?? provider.instanceId;
+  const busyLogins = new Set(
+    providers.filter((provider) => busyInstances.has(provider.instanceId)).map(loginKey),
+  );
+  const currentLogin = loginKey(current);
+  const candidates = [];
   const effort = getModelSelectionStringOptionValue(selection, "reasoningEffort");
-  for (let offset = 1; offset < providers.length; offset++) {
-    const candidate = providers[(index + offset) % providers.length];
+  for (const candidate of providers) {
     if (
-      !candidate ||
       !isLogin(candidate) ||
       candidate.continuation?.groupKey !== group ||
       candidate.status !== "ready" ||
       exhaustedUsageWindow(candidate, now, selection.model) ||
-      (current.auth.email &&
-        candidate.auth.email === current.auth.email &&
-        current.auth.workspaceId === candidate.auth.workspaceId)
+      loginKey(candidate) === currentLogin
     )
       continue;
     const model = candidate.models.find((entry) => entry.slug === selection.model);
@@ -209,9 +223,22 @@ export function nextCodexAccount(
       (reasoning?.type !== "select" || !reasoning.options.some((option) => option.id === effort))
     )
       continue;
-    return { ...selection, instanceId: candidate.instanceId };
+    const windows = candidate.usageLimits?.windows ?? [];
+    candidates.push({
+      instanceId: candidate.instanceId,
+      busy: busyLogins.has(loginKey(candidate)),
+      session: usageForRanking(windows.find(fiveHourWindow), now),
+      weekly: usageForRanking(
+        windows.find((window) => window.kind === "weekly"),
+        now,
+      ),
+    });
   }
-  return null;
+  // Stable ordering keeps provider order only when activity and both usage readings tie.
+  const [best] = candidates.sort(
+    (a, b) => Number(a.busy) - Number(b.busy) || a.session - b.session || a.weekly - b.weekly,
+  );
+  return best ? { ...selection, instanceId: best.instanceId } : null;
 }
 
 export function resolveNewThreadModelSelection(input: {

@@ -39,7 +39,7 @@ To switch accounts mid-thread, pick another compatible Codex instance sharing th
 
 In HotBox, turn on **Settings → Advanced → Threads → Usage limits → Auto-switch Codex accounts** to continue a chat when Codex reports that its five-hour window is full. This setting is off by default. Only enable it if every participating account can receive the chat and its project context.
 
-HotBox starts with the selected account and checks compatible Codex logins in provider order, wrapping from the last to the first. It skips unavailable accounts, accounts with an active limit, and accounts that cannot run the same model and reasoning effort. If none qualify, the thread stays limited. You can still use **Resume after usage limits**. A reset makes an account eligible again without interrupting the current turn.
+HotBox starts with the selected account. At its five-hour limit, HotBox prefers compatible logins without a live run in another chat on this server. Within that group it chooses the lowest five-hour usage, then the lowest weekly usage. If all logins are busy, it applies the same usage ranking to them. Known readings take priority over missing ones. Provider order breaks exact ties. It skips unavailable accounts, accounts with an active limit, and accounts that cannot run the same model and reasoning effort. If none qualify, the thread stays limited. You can still use **Resume after usage limits**. A reset makes an account eligible again without interrupting the current turn.
 
 If the account is missing from the picker, check the provider home paths and logins and refresh provider status. T3 Code moves conflicting shadow copies of shared files into `.t3-shadow-conflicts` in the shadow directory and links the shared entries.
 

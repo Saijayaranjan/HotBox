@@ -24,7 +24,7 @@ HotBox runs the coding agents already installed on your computer (Claude Code, C
 
 ## What's different here
 
-- **Several accounts side by side.** Add more than one Codex account, each with its own login and its own limits, and choose the account for each chat. Turn on **Settings → Advanced → Threads → Usage limits → Auto-switch Codex accounts** to continue on the next compatible account when the five-hour limit is reached. The model and reasoning effort stay the same.
+- **Several accounts side by side.** Add more than one Codex account, each with its own login and its own limits, and choose the account for each chat. Turn on **Settings → Advanced → Threads → Usage limits → Auto-switch Codex accounts** to switch at the five-hour limit. HotBox prefers idle compatible accounts, then the lowest five-hour usage. The model and reasoning effort stay the same.
 - **A model picker with tabs.** Search, favourites, and an effort slider whose pixels build up level by level, all the way to Max.
 - **Context you can read.** See what is filling the context window, and set the level at which it compacts by itself.
 - **Usage at a glance.** Every plan's limits, your tokens, and your cost over time, on one page.

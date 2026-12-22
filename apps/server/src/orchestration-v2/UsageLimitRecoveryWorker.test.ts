@@ -175,7 +175,7 @@ it.effect("idle sweeps skip SQL until the next wake time or a relevant event", (
 const HOUR_MS = 60 * 60 * 1000;
 const nowMs = Date.parse("2026-10-19T12:00:00.000Z");
 
-it.effect("continues a live Codex turn through five logins and back to the first after reset", () =>
+it.effect("continues a live Codex turn on the least-used login and reuses a reset account", () =>
   Effect.gen(function* () {
     const driver = ProviderDriverKind.make("codex");
     const first = ProviderInstanceId.make("codex");
@@ -221,7 +221,7 @@ it.effect("continues a live Codex turn through five logins and back to the first
           ...original,
           codexAccounts: () =>
             Effect.sync(() =>
-              accounts.map((instanceId) => ({
+              accounts.map((instanceId, index) => ({
                 driver,
                 instanceId,
                 installed: true,
@@ -258,7 +258,7 @@ it.effect("continues a live Codex turn through five logins and back to the first
                       kind: "session" as const,
                       label: "Session",
                       windowDurationMins: 300,
-                      usedPercent: exhausted.has(instanceId) ? 100 : 0,
+                      usedPercent: exhausted.has(instanceId) ? 100 : 50 - index * 10,
                     },
                   ],
                 },
@@ -319,8 +319,10 @@ it.effect("continues a live Codex turn through five logins and back to the first
       });
       yield* worker.drain();
       let afterSequence = cursor;
-      for (const [index, account] of accounts.entries()) {
-        const next = accounts[(index + 1) % accounts.length]!;
+      const order = [first, ...accounts.slice(1).reverse()];
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      for (const [index, account] of order.entries()) {
+        const next = order[(index + 1) % order.length]!;
         yield* orchestrator.streamDomainEventsFrom(afterSequence).pipe(
           Stream.filter(
             (e) => e.type === "provider-turn.updated" && e.payload.status === "running",
@@ -328,6 +330,7 @@ it.effect("continues a live Codex turn through five logins and back to the first
           Stream.take(1),
           Stream.runDrain,
         );
+        assert.deepEqual([...(yield* store.busyProviderInstances())], [account]);
         const before = yield* orchestrator.getThreadProjection(threadId);
         const turn = before.providerTurns.find(
           (turn) => turn.runAttemptId === turns[index]!.turn.attemptId,

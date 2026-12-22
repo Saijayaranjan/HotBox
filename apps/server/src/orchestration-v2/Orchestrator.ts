@@ -102,7 +102,7 @@ import {
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { threadToolOverridesEqual } from "@t3tools/shared/agentTools";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
-import { nextCodexAccount } from "@t3tools/shared/usageLimits";
+import { codexSessionFull, nextCodexAccount } from "@t3tools/shared/usageLimits";
 import { countProjectMonogramGraphemes } from "@t3tools/shared/projectMonogram";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import { modelSwitchSince } from "./modelSwitch.ts";
@@ -8584,13 +8584,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (!providerAdapters.codexAccounts) return null;
     const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
     if (!settings.autoSwitchCodexAccounts) return null;
-    return nextCodexAccount(
-      selection,
-      yield* providerAdapters.codexAccounts(selection.instanceId),
-      settings,
-      projectId,
-      DateTime.toEpochMillis(yield* DateTime.now),
-    );
+    const accounts = yield* providerAdapters.codexAccounts(selection.instanceId);
+    const current = accounts.find((account) => account.instanceId === selection.instanceId);
+    const now = DateTime.toEpochMillis(yield* DateTime.now);
+    if (!current || !codexSessionFull(current, now)) return null;
+    const busy = yield* projectionStore
+      .busyProviderInstances()
+      .pipe(Effect.mapError(shellProjectionError));
+    return nextCodexAccount(selection, accounts, settings, projectId, now, busy);
   });
 
   const dispatchMessage = Effect.fn("Orchestrator.dispatchMessage")(function* (

@@ -985,6 +985,10 @@ export interface ProjectionStoreV2Shape {
   readonly findWelcomeThreadId: (
     projectId: ProjectId,
   ) => Effect.Effect<ThreadId | null, ProjectionStoreV2Error>;
+  readonly busyProviderInstances: () => Effect.Effect<
+    ReadonlySet<ProviderInstanceId>,
+    ProjectionStoreV2Error
+  >;
   /** Every active thread, in shell order. */
   readonly listActiveShellIndex: () => Effect.Effect<
     ReadonlyArray<ActiveShellIndexEntry>,
@@ -14083,6 +14087,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       return rows[0] === undefined ? null : ThreadId.make(rows[0].thread_id);
     }, Effect.mapError(shellSnapshotReadError));
 
+    const busyProviderInstances = Effect.fn("ProjectionStore.busyProviderInstances")(function* () {
+      // Match the recovery index predicate, then exclude queued work that owns no provider turn.
+      const rows = yield* sql<{ readonly provider_instance_id: string }>`
+        SELECT DISTINCT provider_instance_id FROM orchestration_v2_projection_runs
+        WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+          AND status <> 'queued' AND provider_instance_id IS NOT NULL
+      `;
+      return new Set(rows.map((row) => ProviderInstanceId.make(row.provider_instance_id)));
+    }, Effect.mapError(shellSnapshotReadError));
+
     const listActiveShellIndex = Effect.fn("ProjectionStore.listActiveShellIndex")(function* () {
       const rows = yield* sql<{
         readonly thread_id: string;
@@ -14430,6 +14444,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       listActiveSubagentThreadIds: readOnReader(listActiveSubagentThreadIds),
       countThreads: readOnReader(countThreads),
       findWelcomeThreadId: readOnReader(findWelcomeThreadId),
+      busyProviderInstances: readOnReader(busyProviderInstances),
       listActiveShellIndex: readOnReader(listActiveShellIndex),
       listActiveThreads: readOnReader(listActiveThreads),
       readShellSnapshot: readOnReader(readShellSnapshot),

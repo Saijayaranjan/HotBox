@@ -99,7 +99,49 @@ describe("Codex account rotation", () => {
     ...account,
     usageLimits: { checkedAt: window.resetsAt, windows: [{ ...window, usedPercent: 100 }] },
   });
-  it("cycles through five accounts, waits when all are full, and wraps after reset", () => {
+  it("prefers idle logins, then lower session usage, then weekly usage", () => {
+    const readings = [
+      [100, 50],
+      [2, 0],
+      [60, 10],
+      [20, 70],
+      [20, 30],
+    ] as const;
+    const providers = accounts.map((account, index) => {
+      const [session, weekly] = readings[index]!;
+      return {
+        ...account,
+        usageLimits: {
+          checkedAt: window.resetsAt,
+          windows: [
+            { ...window, usedPercent: session },
+            {
+              ...window,
+              id: "weekly",
+              kind: "weekly" as const,
+              windowDurationMins: 10080,
+              usedPercent: weekly,
+            },
+          ],
+        },
+      };
+    });
+    const pick = (...busy: number[]) =>
+      nextCodexAccount(
+        selection,
+        providers,
+        settings,
+        null,
+        now,
+        new Set(busy.map((index) => accounts[index]!.instanceId)),
+      );
+    expect(pick(1)).toEqual({ ...selection, instanceId: accounts[4]!.instanceId });
+    expect(pick(1, 4)).toEqual({ ...selection, instanceId: accounts[3]!.instanceId });
+    expect(pick(1, 2, 3, 4)).toEqual({ ...selection, instanceId: accounts[1]!.instanceId });
+    expect(pick()).toEqual({ ...selection, instanceId: accounts[1]!.instanceId });
+  });
+
+  it("uses provider order for ties, waits when all are full, and reuses reset accounts", () => {
     const providers = accounts.slice();
     let current = selection;
     for (let i = 0; i < 4; i++) {
