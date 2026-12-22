@@ -1,3 +1,4 @@
+import { ActiveUsageAccount, ActiveAccountBadge } from "./ActiveUsageAccount";
 import { PixelBar } from "../PixelBar";
 import {
   CHATGPT_USAGE_URL,
@@ -398,6 +399,15 @@ function RedeemableSegment({
   );
 }
 
+function useActiveAccount(account: LimitAccount) {
+  const active = use(ActiveUsageAccount);
+  return (
+    active !== null &&
+    account.namedBy?.environmentId === active.environmentId &&
+    account.namedBy.instanceId === active.instanceId
+  );
+}
+
 function SegmentTriggers({
   account,
   window,
@@ -417,6 +427,7 @@ function SegmentTriggers({
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const popover = use(SegmentPopoverContext) ?? undefined;
+  const active = useActiveAccount(account);
   const payload: SegmentPayload = { account, window, reset, redeem };
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
@@ -467,8 +478,9 @@ function SegmentTriggers({
             ref={segmentRef}
             type="button"
             style={{ gridColumn: index, gridRow: 1, ...paceMark?.gappedTrack }}
+            aria-current={active || undefined}
             aria-label={segmentLabel}
-            className="relative h-5 min-w-0 cursor-pointer rounded-xs bg-muted text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[popup-open]:ring-1 data-[popup-open]:ring-inset data-[popup-open]:ring-border @2xl/pool:h-8"
+            className="aria-[current=true]:ring-2 aria-[current=true]:ring-success relative h-5 min-w-0 cursor-pointer rounded-xs bg-muted text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[popup-open]:ring-1 data-[popup-open]:ring-inset data-[popup-open]:ring-border @2xl/pool:h-8"
           />
         }
       >
@@ -530,6 +542,7 @@ function SegmentTriggers({
               className="min-w-0 truncate font-medium text-foreground"
             />
           ) : null}
+          {active && <ActiveAccountBadge />}
           {/* A single-account bar repeats the headline percentage. */}
           {showAccountName ? (
             <span className="shrink-0 font-semibold text-foreground tabular-nums">
@@ -575,6 +588,7 @@ function LegendRow({
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const popover = use(SegmentPopoverContext) ?? undefined;
   const { account, window } = payload;
+  const active = useActiveAccount(account);
   const remaining = remainingPercent(window);
   const m = useMessages();
   const resetsIn = formatResetsIn(window, now, m, "refill");
@@ -598,6 +612,7 @@ function LegendRow({
         <span className="relative">{index}</span>
       </span>
       <AccountName account={account} className="min-w-0 truncate font-medium text-foreground" />
+      {active && <ActiveAccountBadge />}
       <span className="shrink-0 font-semibold text-foreground tabular-nums">
         {usageLimitDisplayPercent(remaining, showUsed)}%
       </span>

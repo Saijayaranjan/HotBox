@@ -30,7 +30,20 @@ const makeSweep = Effect.gen(function* () {
   const due = DueHint.make();
   yield* forkParked(
     Stream.runForEach(orchestrator.streamReactorEvents("withTurnItems"), (event) =>
-      affectsLimitRecovery(event) ? due.invalidate : Effect.void,
+      event.type === "run.updated" && event.payload.status === "failed"
+        ? Effect.gen(function* () {
+            if ((yield* settings.getSettings).autoSwitchCodexAccounts) {
+              yield* orchestrator.autoSwitchCodexAccount(event.payload);
+            }
+          }).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Codex account switch failed", { cause }),
+            ),
+            Effect.ensuring(due.invalidate),
+          )
+        : affectsLimitRecovery(event)
+          ? due.invalidate
+          : Effect.void,
     ),
   );
   yield* forkParked(Stream.runForEach(settings.streamChanges, () => due.invalidate));

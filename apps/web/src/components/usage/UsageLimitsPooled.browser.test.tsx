@@ -15,6 +15,7 @@ import {
   resolveProviderInstanceInitials,
 } from "~/providerInstances";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { ActiveUsageAccount } from "./ActiveUsageAccount";
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
 
 const now = Date.parse("2026-01-01T00:00:00.000Z");
@@ -65,19 +66,34 @@ it.each([
 
   await using screen = await render(
     <RegistryContext.Provider value={appAtomRegistry}>
-      <UsageLimitsPooled
-        now={now}
-        presentations={
-          new Map([
-            [
-              EnvironmentId.make("primary"),
-              { entry: { target: { label: "Local" } }, serverConfig: { providers } },
-            ],
-          ])
-        }
-      />
+      <ActiveUsageAccount
+        value={{
+          environmentId: EnvironmentId.make("primary"),
+          instanceId: ProviderInstanceId.make("claudeAgent_2"),
+        }}
+      >
+        <UsageLimitsPooled
+          now={now}
+          presentations={
+            new Map([
+              [
+                EnvironmentId.make("primary"),
+                { entry: { target: { label: "Local" } }, serverConfig: { providers } },
+              ],
+            ])
+          }
+        />
+      </ActiveUsageAccount>
     </RegistryContext.Provider>,
   );
+
+  // The active login stays the same even when its reset time changes the segment order.
+  await expect
+    .element(screen.getByRole("button", { name: /100% left/ }).first())
+    .toHaveAttribute("aria-current", "true");
+  await expect
+    .element(screen.getByRole("button", { name: /12% left/ }).first())
+    .not.toHaveAttribute("aria-current");
 
   const popoverBadge = async (segment: RegExp, left: string) => {
     await screen.getByRole("button", { name: segment }).first().hover();

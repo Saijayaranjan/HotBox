@@ -4553,8 +4553,13 @@ describe("CodexAdapter retries, failure classification, reasoning & media", () =
       Effect.gen(function* () {
         const readStarted = yield* Deferred.make<void>();
         const releaseRead = yield* Deferred.make<void>();
+        const published: Array<number> = [];
         const { harness, thread, controller } = yield* openCodexHarness({
           scenario: `rate-limit-snapshot-${mode}`,
+          onUsageLimits: (update) =>
+            Effect.sync(() => {
+              for (const window of update.windows) published.push(window.usedPercent);
+            }),
           client: {
             onTurnStart: ({ threadId, turnId, controller }) =>
               controller.completeTurn({
@@ -4618,6 +4623,7 @@ describe("CodexAdapter retries, failure classification, reasoning & media", () =
           );
           assert.equal(backfilled.turnItem.type, "error");
         }
+        assert.deepEqual(published, [100]);
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 

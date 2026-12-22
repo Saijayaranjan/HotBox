@@ -1,4 +1,7 @@
 {
+  "e6307520f11d2ae0": "Auto-switch Codex accounts",
+  "3b897a539f52c827": "At the 5-hour limit, continue the chat on the next compatible account with the same model and reasoning effort.",
+  "2ccb04bbaef569c6": "auto model switcher rotate five hour quota",
   "a412efdadf33bfca": "This model accepts audio. You can turn on raw audio in Voice settings.",
   "86e2b95d33827ca8": "Voice settings",
   "fb3692e31c480e22": "Record audio",

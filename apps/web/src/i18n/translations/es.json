@@ -1,4 +1,7 @@
 {
+  "e6307520f11d2ae0": "Cambiar de cuenta de Codex automáticamente",
+  "3b897a539f52c827": "Al alcanzar el límite de 5 horas, continúa el chat en la siguiente cuenta compatible con el mismo modelo y nivel de razonamiento.",
+  "2ccb04bbaef569c6": "cambio automático de modelo rotación cuota cinco horas",
   "a412efdadf33bfca": "Este modelo admite audio. Puedes activar el audio original en los ajustes de voz.",
   "86e2b95d33827ca8": "Ajustes de voz",
   "fb3692e31c480e22": "Grabar audio",

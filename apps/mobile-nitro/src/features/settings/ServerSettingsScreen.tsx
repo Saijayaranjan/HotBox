@@ -749,6 +749,15 @@ export function ServerSettingsScreen() {
             {!projectSelected && autoSettleRef !== null ? (
               <GroupedSection title={m(msg("Usage limits"))}>
                 {toggle(
+                  "autoSwitchCodexAccounts",
+                  m(msg("Auto-switch Codex accounts")),
+                  m(
+                    msg(
+                      "At the 5-hour limit, continue the chat on the next compatible account with the same model and reasoning effort.",
+                    ),
+                  ),
+                )}
+                {toggle(
                   "autoResumeLimitedThreads",
                   m(msg("Resume after usage limits")),
                   m(

@@ -212,6 +212,7 @@ export function AutoSettleSettingsRows(props: {
 
   const writeToAll = (
     patch: Partial<AutoSettleSettings> & {
+      autoSwitchCodexAccounts?: boolean;
       autoResumeLimitedThreads?: boolean;
       snoozeLimitedThreads?: boolean;
     },
@@ -240,6 +241,14 @@ export function AutoSettleSettingsRows(props: {
     <View className="gap-6">
       {!projectSelected ? (
         <SettingsSection title={gt`Usage limits`}>
+          <SettingsSwitchRow
+            icon="clock"
+            label={gt`Auto-switch Codex accounts`}
+            subtitle={gt`At the 5-hour limit, continue the chat on the next compatible account with the same model and reasoning effort.`}
+            value={uniformMobileSetting(displayTargets, "autoSwitchCodexAccounts")}
+            disabled={disabledFor("autoSwitchCodexAccounts")}
+            onValueChange={(value) => writeToAll({ autoSwitchCodexAccounts: value })}
+          />
           <SettingsSwitchRow
             icon="clock"
             label={gt`Resume after usage limits`}

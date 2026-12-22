@@ -49,6 +49,9 @@ export interface ProviderAdapterRegistryV2Shape {
     instanceId: ProviderInstanceId,
   ) => Effect.Effect<ProviderAdapter.ProviderAdapter["Service"], ProviderAdapterRegistryV2Error>;
   readonly list: () => Effect.Effect<ReadonlyArray<ProviderInstanceId>>;
+  readonly codexAccounts?: (
+    instanceId: ProviderInstanceId,
+  ) => Effect.Effect<ReadonlyArray<ServerProvider>>;
   readonly getMetadata?: (instanceId: ProviderInstanceId) => Effect.Effect<
     {
       readonly driver: ProviderAdapter.ProviderAdapter["Service"]["driver"];
@@ -152,6 +155,14 @@ export const layerFromProviderInstanceRegistry: Layer.Layer<
             } satisfies ProviderAdapter.ProviderAdapter["Service"]);
           }),
         );
+      }),
+      codexAccounts: Effect.fn("ProviderAdapterRegistry.codexAccounts")(function* (instanceId) {
+        const current = yield* instances.getInstance(instanceId);
+        if (current?.driverKind !== "codex") return [];
+        const accounts = (yield* instances.listInstances).filter(
+          (instance) => instance.driverKind === "codex" && instance.enabled,
+        );
+        return yield* Effect.forEach(accounts, (instance) => instance.snapshot.getSnapshot);
       }),
       list: Effect.fn("ProviderAdapterRegistryV2.list")(function () {
         return instances.listInstances.pipe(

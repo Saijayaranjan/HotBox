@@ -21,6 +21,7 @@ import {
   paceOf,
   paceRemainingPercent,
   usageLimitDisplayPercent,
+  nextCodexAccount,
   resolveNewThreadModelSelection,
   unshownFailedHubAccounts,
 } from "./usageLimits.ts";
@@ -52,6 +53,105 @@ function provider(overrides: Partial<ServerProvider>): ServerProvider {
     ...overrides,
   };
 }
+
+describe("Codex account rotation", () => {
+  const accounts = Array.from({ length: 5 }, (_, i) =>
+    provider({
+      instanceId: ProviderInstanceId.make("codex_" + (i + 1)),
+      continuation: { groupKey: "shared" },
+      auth: { status: "authenticated", type: "chatgpt" },
+      usageLimits: { checkedAt: window.resetsAt, windows: [window] },
+      models: [
+        {
+          slug: "test",
+          name: "Test",
+          isCustom: false,
+          capabilities: {
+            optionDescriptors: [
+              {
+                id: "reasoningEffort",
+                label: "Reasoning",
+                type: "select",
+                options: [{ id: "high", label: "High" }],
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  const settings = {
+    ...DEFAULT_SERVER_SETTINGS,
+    autoSwitchCodexAccounts: true,
+    providerInstances: Object.fromEntries(
+      accounts.map(({ instanceId, driver }) => [instanceId, { driver, enabled: true, config: {} }]),
+    ),
+  };
+  const selection = {
+    instanceId: accounts[0]!.instanceId,
+    model: "test",
+    options: [
+      { id: "reasoningEffort", value: "high" },
+      { id: "serviceTier", value: "fast" },
+    ],
+  };
+  const full = (account: ServerProvider) => ({
+    ...account,
+    usageLimits: { checkedAt: window.resetsAt, windows: [{ ...window, usedPercent: 100 }] },
+  });
+  it("cycles through five accounts, waits when all are full, and wraps after reset", () => {
+    const providers = accounts.slice();
+    let current = selection;
+    for (let i = 0; i < 4; i++) {
+      providers[i] = full(providers[i]!);
+      const expected = { ...selection, instanceId: providers[i + 1]!.instanceId };
+      expect(nextCodexAccount(current, providers, settings, null, now)).toEqual(expected);
+      current = expected;
+    }
+    providers[4] = full(providers[4]!);
+    expect(nextCodexAccount(current, providers, settings, null, now)).toBeNull();
+    providers[0] = {
+      ...providers[0]!,
+      usageLimits: {
+        checkedAt: window.resetsAt,
+        windows: [{ ...window, usedPercent: 100, resetsAt: "2026-09-03T12:00:00.000Z" }],
+      },
+    };
+    expect(nextCodexAccount(current, providers, settings, null, now)).toEqual(selection);
+  });
+
+  it("requires an active five-hour limit and skips incompatible or unavailable logins", () => {
+    const limited = [full(accounts[0]!), ...accounts.slice(1)];
+    expect(nextCodexAccount(selection, limited, DEFAULT_SERVER_SETTINGS, null, now)).toBeNull();
+    expect(nextCodexAccount(selection, accounts, settings, null, now)).toBeNull();
+    expect(
+      nextCodexAccount(selection, limited, settings, null, Date.parse(window.resetsAt)),
+    ).toBeNull();
+    const weekly = {
+      ...limited[0]!,
+      usageLimits: {
+        checkedAt: window.resetsAt,
+        windows: [
+          { ...window, kind: "weekly" as const, windowDurationMins: 10080, usedPercent: 100 },
+        ],
+      },
+    };
+    expect(
+      nextCodexAccount(selection, [weekly, ...accounts.slice(1)], settings, null, now),
+    ).toBeNull();
+    limited[1] = { ...limited[1]!, auth: { status: "unauthenticated" } };
+    limited[2] = { ...limited[2]!, continuation: { groupKey: "isolated" } };
+    limited[3] = { ...limited[3]!, models: [{ ...limited[3]!.models[0]!, capabilities: null }] };
+    const result = resolveNewThreadModelSelection({
+      defaultSelection: selection,
+      fallbackSelection: null,
+      providers: limited,
+      now,
+      settings,
+    });
+    expect(result.selection).toEqual({ ...selection, instanceId: accounts[4]!.instanceId });
+  });
+});
 
 describe("new thread model fallback", () => {
   const selection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6.1-sol" };

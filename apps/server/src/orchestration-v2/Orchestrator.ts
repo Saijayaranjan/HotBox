@@ -102,6 +102,7 @@ import {
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { threadToolOverridesEqual } from "@t3tools/shared/agentTools";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
+import { nextCodexAccount } from "@t3tools/shared/usageLimits";
 import { countProjectMonogramGraphemes } from "@t3tools/shared/projectMonogram";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import { modelSwitchSince } from "./modelSwitch.ts";
@@ -539,6 +540,9 @@ export interface OrchestratorV2Shape {
   readonly dispatch: (
     command: DispatchCommand,
   ) => Effect.Effect<OrchestratorV2DispatchResult, OrchestratorV2Error>;
+  readonly autoSwitchCodexAccount: (
+    run: OrchestrationV2Run,
+  ) => Effect.Effect<void, OrchestratorV2Error>;
   readonly autoArmLimitRecovery: (input: {
     readonly commandId: CommandId;
     readonly threadId: ThreadId;
@@ -8573,6 +8577,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
   });
 
+  const nextAccount = Effect.fn("Orchestrator.nextAccount")(function* (
+    selection: ModelSelection,
+    projectId: ProjectId,
+  ) {
+    if (!providerAdapters.codexAccounts) return null;
+    const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
+    if (!settings.autoSwitchCodexAccounts) return null;
+    return nextCodexAccount(
+      selection,
+      yield* providerAdapters.codexAccounts(selection.instanceId),
+      settings,
+      projectId,
+      DateTime.toEpochMillis(yield* DateTime.now),
+    );
+  });
+
   const dispatchMessage = Effect.fn("Orchestrator.dispatchMessage")(function* (
     command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
@@ -8643,7 +8663,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
       return;
     }
-    const destination = command.modelSelection ?? projection.thread.modelSelection;
+    // Resolve before loading handoff history, so a known-full account never starts a new turn.
+    const selected = command.modelSelection ?? projection.thread.modelSelection;
+    const destination =
+      command.createdBy === "user" &&
+      command.manualContinuationOfRunId === undefined &&
+      !projection.runs.some(isActiveRun) &&
+      command.notification === undefined
+        ? ((yield* nextAccount(selected, projection.thread.projectId)) ?? selected)
+        : selected;
     const queuedDestination =
       command.modelSelection === undefined ? queueTailModelSelection(projection) : destination;
     // A provider switch or a steer changing models can create a new native thread.
@@ -8973,7 +9001,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ]);
       projection = applyToProjection(projection, event);
     }
-    let modelSelection = command.modelSelection ?? projection.thread.modelSelection;
+    let modelSelection = destination;
     // Native goal commands must not steer an existing turn.
     const parsedGoalCommand = parseGoalCommand(command);
     const goalCommand =
@@ -20697,6 +20725,56 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return effectOutbox.awaitSettled(`effect:restart-continuation:${run.id}`).pipe(Effect.ignore);
     }),
     dispatch: dispatchWithReceipt,
+    autoSwitchCodexAccount: Effect.fn("OrchestratorV2.autoSwitchCodexAccount")(function (run) {
+      const threadId = run.threadId;
+      return withSubagentParentLock(
+        threadId,
+        threadDispatch.withLock(
+          threadId,
+          Effect.gen(function* () {
+            const { thread, turnItems } = yield* projectionStore
+              .getThreadRecords(threadId, ["turnItems"], {
+                turnItemTypes: ["error"],
+                turnItemStatuses: ["failed"],
+                turnItemRunId: run.id,
+              })
+              .pipe(
+                Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+              );
+            const failure = latestRootProviderFailure(run, turnItems);
+            if (
+              failure?.class !== "usage_limit" ||
+              thread.settledOverride === "settled" ||
+              thread.archivedAt !== null ||
+              thread.deletedAt !== null ||
+              thread.limitRecovery?.runId === run.id ||
+              (thread.snoozedUntil != null &&
+                DateTime.isGreaterThan(thread.snoozedUntil, yield* DateTime.now)) ||
+              !modelSelectionsEqual(thread.modelSelection, run.modelSelection)
+            )
+              return;
+            const modelSelection = yield* nextAccount(run.modelSelection, thread.projectId);
+            if (!modelSelection) return;
+            const id = `codex-switch:${threadId}:${run.id}`;
+            const command = {
+              type: "message.dispatch",
+              threadId,
+              commandId: CommandId.make(id),
+              messageId: MessageId.make(id),
+              manualContinuationOfRunId: run.id,
+              modelSelection,
+              text: "",
+              attachments: [],
+              dispatchMode: { type: "start_immediately" },
+              createdBy: "agent",
+              creationSource: "server",
+            } as const;
+            if (yield* stopReachedRun(command, threadId, run.id)) return;
+            yield* dispatchWithReceiptEffect(command);
+          }),
+        ),
+      );
+    }),
     autoArmLimitRecovery: Effect.fn("OrchestratorV2.autoArmLimitRecovery")(function (input) {
       return threadDispatch.withLock(
         input.threadId,

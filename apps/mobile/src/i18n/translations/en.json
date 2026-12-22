@@ -1,4 +1,6 @@
 {
+  "e6307520f11d2ae0": "Auto-switch Codex accounts",
+  "3b897a539f52c827": "At the 5-hour limit, continue the chat on the next compatible account with the same model and reasoning effort.",
   "50b334d6f70f8d11": "Raw audio",
   "e5b62c3f63ffccc9": "Attach a recording instead of transcribing it when the model supports audio.",
   "a412efdadf33bfca": "This model accepts audio. You can turn on raw audio in Voice settings.",

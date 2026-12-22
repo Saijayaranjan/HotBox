@@ -15,7 +15,7 @@ If provider status checks time out on a slower machine, set `T3CODE_CODEX_PROBE_
 
 ## Use multiple accounts
 
-Choose **Add provider → Codex → Sign in to Codex** for each account. Each one keeps its own sign-in in a **shadow home**, so signing in to one never changes another, and work and personal accounts can continue the same threads.
+In HotBox, open **Settings → Accounts & models** and choose **Add provider → Codex → Sign in to Codex** for each account. Each one keeps its own sign-in in a **shadow home**, so signing in to one never changes another, and work and personal accounts can continue the same threads.
 
 Codex providers you added earlier may still share one sign-in. To separate one, set its **Shadow home path** and sign in again. You can also set a shadow home up yourself:
 
@@ -36,6 +36,10 @@ CODEX_HOME=~/.codex_personal codex login
 - Use a separate **CODEX_HOME path** (no shadow home) if you want completely isolated sessions.
 
 To switch accounts mid-thread, pick another compatible Codex instance sharing the same **CODEX_HOME path** from the model picker.
+
+In HotBox, turn on **Settings → Advanced → Threads → Usage limits → Auto-switch Codex accounts** to continue a chat when Codex reports that its five-hour window is full. This setting is off by default. Only enable it if every participating account can receive the chat and its project context.
+
+HotBox starts with the selected account and checks compatible Codex logins in provider order, wrapping from the last to the first. It skips unavailable accounts, accounts with an active limit, and accounts that cannot run the same model and reasoning effort. If none qualify, the thread stays limited. You can still use **Resume after usage limits**. A reset makes an account eligible again without interrupting the current turn.
 
 If the account is missing from the picker, check the provider home paths and logins and refresh provider status. T3 Code moves conflicting shadow copies of shared files into `.t3-shadow-conflicts` in the shadow directory and links the shared entries.
 

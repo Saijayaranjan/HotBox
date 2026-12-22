@@ -24,7 +24,7 @@ HotBox runs the coding agents already installed on your computer (Claude Code, C
 
 ## What's different here
 
-- **Several accounts side by side.** Add more than one Codex account, each with its own login and its own limits, and choose the account for each chat. HotBox never switches accounts by itself.
+- **Several accounts side by side.** Add more than one Codex account, each with its own login and its own limits, and choose the account for each chat. Turn on **Settings → Advanced → Threads → Usage limits → Auto-switch Codex accounts** to continue on the next compatible account when the five-hour limit is reached. The model and reasoning effort stay the same.
 - **A model picker with tabs.** Search, favourites, and an effort slider whose pixels build up level by level, all the way to Max.
 - **Context you can read.** See what is filling the context window, and set the level at which it compacts by itself.
 - **Usage at a glance.** Every plan's limits, your tokens, and your cost over time, on one page.
@@ -49,8 +49,8 @@ Get the file for your computer from [Releases](https://github.com/Saijayaranjan/
 
 | Computer                 | File                     |
 | ------------------------ | ------------------------ |
-| Mac with Apple silicon   | `HotBox-1.0.0-arm64.dmg` |
-| Windows 10 or 11, 64-bit | `HotBox-1.0.0-x64.exe`   |
+| Mac with Apple silicon   | `HotBox-1.0.1-arm64.dmg` |
+| Windows 10 or 11, 64-bit | `HotBox-1.0.1-x64.exe`   |
 
 A version for Macs with an Intel chip is on the way.
 
@@ -88,7 +88,7 @@ vp install
 ```
 
 ```bash
-node scripts/build-desktop-artifact.ts --platform mac --target zip --arch arm64 --build-version 1.0.0
+node scripts/build-desktop-artifact.ts --platform mac --target zip --arch arm64 --build-version 1.0.1
 ```
 
 Use `--platform win --target nsis --arch x64` on Windows. Builds from a fresh copy leave T3 Connect off. To turn it on, copy `.env.example` to `.env` first.

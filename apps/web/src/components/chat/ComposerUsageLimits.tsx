@@ -1,4 +1,4 @@
-import type { EnvironmentId, UsageLimitsReport } from "@t3tools/contracts";
+import type { EnvironmentId, ProviderInstanceId, UsageLimitsReport } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { mSource, msg, T, useGT, useMessages, plural, part } from "gt-react";
@@ -10,6 +10,7 @@ import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { providerClients } from "../settings/providerDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
+import { ActiveAccountBadge } from "../usage/ActiveUsageAccount";
 import { LimitWindows, ResetCredits } from "../usage/UsageLimits";
 import { ComposerBanner } from "./ComposerBanner";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
@@ -51,6 +52,7 @@ export function usageLimitsBannerItem(
   id: string,
   report: UsageLimitsReport,
   environmentId: EnvironmentId,
+  activeInstanceId: ProviderInstanceId | null,
   onDismiss: () => void,
   resolve: MessageResolver = mSource,
 ): ComposerBannerStackItem {
@@ -77,7 +79,13 @@ export function usageLimitsBannerItem(
     description: summary,
     dismissLabel: resolve(msg("Dismiss usage limits")),
     onDismiss,
-    children: <UsageLimitsBannerBody report={report} environmentId={environmentId} />,
+    children: (
+      <UsageLimitsBannerBody
+        activeInstanceId={activeInstanceId}
+        report={report}
+        environmentId={environmentId}
+      />
+    ),
   };
 }
 
@@ -130,9 +138,11 @@ export function modelFallbackBannerItem(
 }
 
 function UsageLimitsBannerBody({
+  activeInstanceId,
   report,
   environmentId,
 }: {
+  readonly activeInstanceId: ProviderInstanceId | null;
   readonly report: UsageLimitsReport;
   readonly environmentId: EnvironmentId;
 }) {
@@ -150,8 +160,13 @@ function UsageLimitsBannerBody({
           return (
             <div key={account.id} className="flex min-w-0 flex-col gap-1">
               {report.accounts.length > 1 ? (
-                <span className="truncate text-xs text-muted-foreground">
-                  <AccountSummary account={account} />
+                <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span className="truncate">
+                    <AccountSummary account={account} />
+                  </span>
+                  {activeInstanceId && account.instanceId === activeInstanceId && (
+                    <ActiveAccountBadge />
+                  )}
                 </span>
               ) : null}
               {notice ? (

@@ -11,7 +11,7 @@ import {
   TurnItemId,
   type OrchestrationV2DomainEvent,
 } from "@t3tools/contracts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -31,6 +31,7 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapter.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -173,6 +174,214 @@ it.effect("idle sweeps skip SQL until the next wake time or a relevant event", (
 
 const HOUR_MS = 60 * 60 * 1000;
 const nowMs = Date.parse("2026-10-19T12:00:00.000Z");
+
+it.effect("continues a live Codex turn through five logins and back to the first after reset", () =>
+  Effect.gen(function* () {
+    const driver = ProviderDriverKind.make("codex");
+    const first = ProviderInstanceId.make("codex");
+    const accounts = [
+      first,
+      ...["2", "3", "4", "5"].map((id) => ProviderInstanceId.make("codex_" + id)),
+    ];
+    const threadId = ThreadId.make("thread:codex-rotate");
+    const modelSelection = {
+      instanceId: first,
+      model: "test",
+      options: [{ id: "reasoningEffort", value: "high" }],
+    };
+    const cwd = yield* checkpointWorkspace("codex-rotate");
+    const turns: Array<McpToolkitSupport.ScriptedStartedTurn> = [];
+    const adapters = accounts.map((instanceId) => {
+      const adapter = McpToolkitSupport.makeScriptedProviderAdapter({
+        instanceId,
+        driver,
+        model: modelSelection.model,
+        cwd,
+        turns,
+        capabilities: CodexProviderCapabilities,
+      });
+      return {
+        ...adapter,
+        openSession: (input) =>
+          adapter.openSession(input).pipe(
+            Effect.map((runtime) => ({
+              ...runtime,
+              resumeTurn: (resume: ProviderAdapter.ProviderAdapterResumeTurnInput) =>
+                runtime.startTurn(ProviderAdapter.resumeTurnInput(resume)),
+            })),
+          ),
+      } satisfies ProviderAdapter.ProviderAdapter["Service"];
+    });
+    const exhausted = new Set<ProviderInstanceId>();
+    const registry = ProviderAdapterRegistry.ProviderAdapterRegistryV2;
+    const adapterRegistry = Layer.effect(
+      registry,
+      Effect.map(registry, (original) =>
+        registry.of({
+          ...original,
+          codexAccounts: () =>
+            Effect.sync(() =>
+              accounts.map((instanceId) => ({
+                driver,
+                instanceId,
+                installed: true,
+                enabled: true,
+                status: "ready" as const,
+                version: null,
+                continuation: { groupKey: "shared" },
+                auth: { status: "authenticated" as const, type: "chatgpt" },
+                checkedAt: "2026-01-01T00:00:00Z",
+                skills: [],
+                slashCommands: [],
+                models: [
+                  {
+                    slug: "test",
+                    name: "Test",
+                    isCustom: false,
+                    capabilities: {
+                      optionDescriptors: [
+                        {
+                          id: "reasoningEffort",
+                          type: "select" as const,
+                          label: "Reasoning",
+                          options: [{ id: "high", label: "High" }],
+                        },
+                      ],
+                    },
+                  },
+                ],
+                usageLimits: {
+                  checkedAt: "2026-01-01T00:00:00Z",
+                  windows: [
+                    {
+                      id: "primary",
+                      kind: "session" as const,
+                      label: "Session",
+                      windowDurationMins: 300,
+                      usedPercent: exhausted.has(instanceId) ? 100 : 0,
+                    },
+                  ],
+                },
+              })),
+            ),
+        }),
+      ),
+    ).pipe(
+      Layer.provide(
+        ProviderAdapterRegistry.layerFromAdapters(adapters, {
+          continuationKeys: Object.fromEntries(accounts.map((id) => [id, "shared"])),
+        }),
+      ),
+    );
+    const base = McpToolkitSupport.makeMcpTestBaseLayer({
+      name: "codex-rotate",
+      adapterRegistry,
+      settings: {
+        autoSwitchCodexAccounts: true,
+        providerInstances: Object.fromEntries(
+          accounts.map((id) => [id, { driver, enabled: true, config: {} }]),
+        ),
+      },
+    });
+    const runtime = UsageLimitRecoveryWorker.layer.pipe(
+      Layer.provide(Layer.succeed(Scheduler.Scheduler, { register: () => Effect.void })),
+      Layer.provideMerge(base),
+    );
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+      const sink = yield* EventSink.EventSinkV2;
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("create-rotate"),
+        threadId,
+        projectId: ProjectId.make("project:codex-rotate"),
+        title: "Rotate",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: cwd,
+        createdBy: "user",
+        creationSource: "web",
+      });
+      const cursor = yield* sink.latestSequence();
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("start-rotate"),
+        threadId,
+        messageId: MessageId.make("message:rotate"),
+        text: "Work",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "user",
+        creationSource: "web",
+      });
+      yield* worker.drain();
+      let afterSequence = cursor;
+      for (const [index, account] of accounts.entries()) {
+        const next = accounts[(index + 1) % accounts.length]!;
+        yield* orchestrator.streamDomainEventsFrom(afterSequence).pipe(
+          Stream.filter(
+            (e) => e.type === "provider-turn.updated" && e.payload.status === "running",
+          ),
+          Stream.take(1),
+          Stream.runDrain,
+        );
+        const before = yield* orchestrator.getThreadProjection(threadId);
+        const turn = before.providerTurns.find(
+          (turn) => turn.runAttemptId === turns[index]!.turn.attemptId,
+        )!;
+        const now = yield* DateTime.now;
+        exhausted.add(account);
+        if (next === first) exhausted.delete(first);
+        const start = yield* sink.latestSequence();
+        yield* Queue.offer(turns[index]!.events, {
+          type: "provider_turn.updated",
+          driver,
+          providerTurn: { ...turn, status: "failed", completedAt: now },
+        });
+        yield* Queue.offer(turns[index]!.events, {
+          type: "turn.terminal",
+          driver,
+          providerThreadId: turn.providerThreadId,
+          providerTurnId: turn.id,
+          runOrdinal: turns[index]!.turn.runOrdinal,
+          failureItemOrdinal: 1,
+          status: "failed",
+          threadDisposition: "reusable",
+          failure: {
+            class: "usage_limit",
+            message: "Usage limit reached",
+            code: "usageLimitExceeded",
+            retryable: null,
+            resetAt: DateTime.formatIso(DateTime.add(now, { hours: 1 })),
+          },
+        });
+        yield* orchestrator.streamDomainEventsFrom(start).pipe(
+          Stream.filter((e) => e.type === "run.created"),
+          Stream.take(1),
+          Stream.runDrain,
+        );
+        yield* worker.drain();
+        const after = yield* orchestrator.getThreadProjection(threadId);
+        assert.deepEqual(after.thread.modelSelection, { ...modelSelection, instanceId: next });
+        assert.equal(after.runs[index + 1]?.manualContinuationOfRunId, before.runs[index]!.id);
+        assert.notEqual(
+          after.runs[index + 1]?.status,
+          "failed",
+          JSON.stringify(after.turnItems.filter((i) => i.type === "error").map((i) => i.failure)),
+        );
+        assert.lengthOf(turns, index + 2);
+        assert.deepEqual(turns[index + 1]!.turn.modelSelection, {
+          ...modelSelection,
+          instanceId: next,
+        });
+        afterSequence = start;
+      }
+    }).pipe(Effect.provide(runtime));
+  }),
+);
 
 const failedThread = (failedAgoMs: number, resetAgoMs: number) => {
   const failedAt = DateTime.makeUnsafe(nowMs - failedAgoMs);

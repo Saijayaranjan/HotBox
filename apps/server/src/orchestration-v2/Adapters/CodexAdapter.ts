@@ -2402,7 +2402,12 @@ export const createCodexAdapter = Effect.fn("CodexAdapter.createCodexAdapter")(f
     Pick<CodexAdapterOptions, "viewedIdlePolicy">,
   hooks: Pick<
     CodexAdapterOptions,
-    "onUsageLimits" | "usageLogin" | "resolveRuntime" | "compatibility" | "models"
+    | "onUsageLimits"
+    | "autoSwitchAccounts"
+    | "usageLogin"
+    | "resolveRuntime"
+    | "compatibility"
+    | "models"
   > = {},
 ) {
   const clientFactory = yield* CodexAppServerClientFactory;
@@ -2468,6 +2473,7 @@ export interface CodexAdapterOptions {
   readonly environment: NodeJS.ProcessEnv;
   readonly clientFactory: CodexAppServerClientFactoryShape;
   readonly onUsageLimits?: ManagedServerProvider["applyUsageLimits"];
+  readonly autoSwitchAccounts?: Effect.Effect<boolean>;
   readonly usageLogin?: () => { readonly account: string };
   /** The provider's published models, read per turn for catalog defaults. */
   readonly models?: Effect.Effect<ReadonlyArray<ServerProviderModel>>;
@@ -6196,9 +6202,18 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             .pipe(Effect.timeout("10 seconds"));
           const read = response.rateLimitsByLimitId?.codex ?? response.rateLimits;
           // A notification that landed during the read is newer than it.
-          yield* Ref.update(rateLimitSnapshot, (current) =>
+          const previous = yield* Ref.getAndUpdate(rateLimitSnapshot, (current) =>
             current === sent ? mergeCodexRateLimits(current, read) : current,
           );
+          // Publish before the failed run wakes account selection, even without a push notification.
+          if (previous === sent && adapterOptions.onUsageLimits && isUsageLoginCurrent()) {
+            const update = codexRateLimitsToUpdate(read, previous);
+            if (update)
+              yield* adapterOptions.onUsageLimits({
+                ...update,
+                checkedAt: DateTime.formatIso(yield* DateTime.now),
+              });
+          }
         }).pipe(
           // The terminal waits on this read, so no failure may skip it; interruption ends both.
           Effect.catchCauseIf(
@@ -7987,10 +8002,12 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             awaitsReset = limit?.resetAt == null;
           } else if (event.status === "failed" && event.failure.class === "usage_limit") {
             // The account read only reports the ordinary allowance, never a sharing cap's reset.
+            const snapshot = yield* Ref.get(rateLimitSnapshot);
             awaitsReset =
-              event.failure.resetAt == null &&
               !classifyCodexManagedError(event.failure.code)?.usageLimit &&
-              codexUsageLimitResetAt(yield* Ref.get(rateLimitSnapshot)) === null;
+              ((event.failure.resetAt == null && codexUsageLimitResetAt(snapshot) === null) ||
+                (!activeCodexUsageLimit(snapshot, yield* DateTime.now) &&
+                  (yield* adapterOptions.autoSwitchAccounts ?? Effect.succeed(false))));
           }
           if (!awaitsReset) yield* publishRootTerminal(context, event);
           const continued = continuedRuns.get(context.providerTurnId) ?? [context];

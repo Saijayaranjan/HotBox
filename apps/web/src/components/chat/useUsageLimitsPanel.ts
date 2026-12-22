@@ -80,6 +80,7 @@ export function useUsageLimitsPanel(input: {
           `usage-limits:${activePanel.key}:${activePanel.now}`,
           report,
           environmentId,
+          providerInstanceId,
           () => setPanel(null),
           messages,
         )

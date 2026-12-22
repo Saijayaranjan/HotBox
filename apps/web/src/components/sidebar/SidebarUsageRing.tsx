@@ -15,6 +15,7 @@ import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { ActiveAccountBadge } from "../usage/ActiveUsageAccount";
 import { UsageMeters } from "../usage/UsageMeters";
 
 const RADIUS = 6.5;
@@ -89,12 +90,17 @@ function UsageRing({ environmentId }: { readonly environmentId: EnvironmentId })
             </Button>
           </div>
           {accounts.map(({ provider, startIndex }) => {
+            const active = provider.instanceId === selection?.instanceId;
             const name =
               provider.displayName?.trim() ||
               (providerClients.get(provider.driver)?.label ?? provider.driver);
             const notice = limitsNotice(provider.usageLimits!, m);
             return (
-              <section key={provider.instanceId} className="flex flex-col gap-2.5">
+              <section
+                key={provider.instanceId}
+                aria-current={active || undefined}
+                className="flex flex-col gap-2.5 rounded-md aria-[current=true]:bg-success/5 aria-[current=true]:ring-1 aria-[current=true]:ring-success/40 aria-[current=true]:-mx-2 aria-[current=true]:-my-1.5 aria-[current=true]:px-2 aria-[current=true]:py-1.5"
+              >
                 <h3 className="flex items-center gap-2 text-muted-foreground text-xs">
                   <ProviderInstanceIcon
                     driverKind={provider.driver}
@@ -104,6 +110,7 @@ function UsageRing({ environmentId }: { readonly environmentId: EnvironmentId })
                   <span dir="auto" className="truncate">
                     {name}
                   </span>
+                  {active && <ActiveAccountBadge />}
                 </h3>
                 {notice ? (
                   <p className="text-muted-foreground text-xs">{notice}</p>

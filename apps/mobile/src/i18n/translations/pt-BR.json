@@ -1,4 +1,6 @@
 {
+  "e6307520f11d2ae0": "Alternar contas do Codex automaticamente",
+  "3b897a539f52c827": "Ao atingir o limite de 5 horas, continue a conversa na próxima conta compatível com o mesmo modelo e esforço de raciocínio.",
   "50b334d6f70f8d11": "Áudio original",
   "e5b62c3f63ffccc9": "Anexe a gravação sem transcrevê-la quando o modelo aceitar áudio.",
   "a412efdadf33bfca": "Este modelo aceita áudio. Você pode ativar o áudio original nas configurações de voz.",

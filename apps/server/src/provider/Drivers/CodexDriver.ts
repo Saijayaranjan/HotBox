@@ -316,6 +316,10 @@ export const CodexDriver: ProviderDriver<
           },
           {
             onUsageLimits: (update) => snapshot.applyUsageLimits(update),
+            autoSwitchAccounts: host.settings.get.pipe(
+              Effect.map((settings) => settings.autoSwitchCodexAccounts),
+              Effect.orElseSucceed(() => false),
+            ),
             usageLogin: () => login,
             models: Effect.suspend(() => snapshot.getSnapshot).pipe(
               Effect.map((value) => value.models),

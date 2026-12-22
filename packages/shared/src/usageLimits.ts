@@ -19,6 +19,7 @@ import {
 } from "@t3tools/contracts";
 
 import * as DateTime from "effect/DateTime";
+import { getModelSelectionStringOptionValue } from "./model.ts";
 
 import { isLocalLoopbackHost, isWildcardHost } from "./hostClassification.ts";
 
@@ -149,6 +150,70 @@ export function exhaustedUsageWindow(
   }
 }
 
+export function nextCodexAccount(
+  selection: ModelSelection,
+  providers: readonly ServerProvider[],
+  settings: ServerSettings,
+  projectId: ProjectId | null,
+  now: number,
+): ModelSelection | null {
+  if (!settings.autoSwitchCodexAccounts) return null;
+  const index = providers.findIndex((entry) => entry.instanceId === selection.instanceId);
+  const current = providers[index];
+  const group = current?.continuation?.groupKey;
+  const isLogin = (entry: ServerProvider) =>
+    entry.driver === "codex" &&
+    entry.enabled &&
+    entry.installed &&
+    isProviderAvailable(entry) &&
+    entry.auth.status === "authenticated" &&
+    entry.auth.type === "chatgpt" &&
+    !entry.auth.endpoint &&
+    !entry.auth.endpointUnknown &&
+    resolveProjectProviderInstanceEnabled(settings, projectId, entry.instanceId);
+  if (
+    !current ||
+    !group ||
+    !isLogin(current) ||
+    !current.usageLimits?.windows.some(
+      (window) =>
+        window.kind === "session" &&
+        window.windowDurationMins === 300 &&
+        window.usedPercent >= 100 &&
+        (!window.resetsAt || Date.parse(window.resetsAt) > now),
+    )
+  )
+    return null;
+
+  const effort = getModelSelectionStringOptionValue(selection, "reasoningEffort");
+  for (let offset = 1; offset < providers.length; offset++) {
+    const candidate = providers[(index + offset) % providers.length];
+    if (
+      !candidate ||
+      !isLogin(candidate) ||
+      candidate.continuation?.groupKey !== group ||
+      candidate.status !== "ready" ||
+      exhaustedUsageWindow(candidate, now, selection.model) ||
+      (current.auth.email &&
+        candidate.auth.email === current.auth.email &&
+        current.auth.workspaceId === candidate.auth.workspaceId)
+    )
+      continue;
+    const model = candidate.models.find((entry) => entry.slug === selection.model);
+    if (!model) continue;
+    const reasoning = model.capabilities?.optionDescriptors?.find(
+      ({ id }) => id === "reasoningEffort",
+    );
+    if (
+      effort &&
+      (reasoning?.type !== "select" || !reasoning.options.some((option) => option.id === effort))
+    )
+      continue;
+    return { ...selection, instanceId: candidate.instanceId };
+  }
+  return null;
+}
+
 export function resolveNewThreadModelSelection(input: {
   readonly defaultSelection: ModelSelection | null;
   readonly explicitSelection?: ModelSelection | null;
@@ -160,9 +225,22 @@ export function resolveNewThreadModelSelection(input: {
 }) {
   const selection = input.explicitSelection ?? input.defaultSelection;
   const unchanged = { selection, fallback: null };
-  if (input.explicitSelection || !selection || !input.fallbackSelection) return unchanged;
+  if (input.explicitSelection || !selection) return unchanged;
+  const next =
+    input.settings &&
+    nextCodexAccount(
+      selection,
+      input.providers,
+      input.settings,
+      input.projectId ?? null,
+      input.now,
+    );
+  if (!next && !input.fallbackSelection) return unchanged;
   const provider = input.providers.find((entry) => entry.instanceId === selection.instanceId);
   const window = exhaustedUsageWindow(provider, input.now, selection.model);
+  if (next && provider)
+    return { selection: next, fallback: { provider, resetsAt: window?.resetsAt ?? null } };
+  if (!input.fallbackSelection) return unchanged;
   const fallback = input.providers.find(
     (entry) => entry.instanceId === input.fallbackSelection?.instanceId,
   );

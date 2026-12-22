@@ -12,13 +12,13 @@ on:
       version:
         description: Version to build, without the v
         required: true
-        default: 1.0.0
+        default: 1.0.1
 
 permissions:
   contents: read
 
 env:
-  VERSION: ${{ inputs.version || (github.ref_type == 'tag' && github.ref_name) || '1.0.0' }}
+  VERSION: ${{ inputs.version || (github.ref_type == 'tag' && github.ref_name) || '1.0.1' }}
 
 jobs:
   build:
