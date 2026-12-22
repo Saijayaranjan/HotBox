@@ -55,7 +55,7 @@
 
 # --- The HotBox wizard: a full-window pixel fire, one button to install, one to open the app. ---
 # Read here, because inside a macro it would name the folder of the script that expands it.
-!define HB_ART "${__FILEDIR__}/installer"
+!define HB_ART "${__FILEDIR__}\installer"
 !define MUI_BGCOLOR "0B0711"
 !define MUI_TEXTCOLOR "FFF1D6"
 
@@ -160,7 +160,7 @@
         Abort
       ${EndIf}
       InitPluginsDir
-      File "/oname=$PLUGINSDIR\progress.bmp" "${HB_ART}/progress.bmp"
+      File "/oname=$PLUGINSDIR\progress.bmp" "${HB_ART}\progress.bmp"
       !insertmacro hbFrames
       !insertmacro hbScenePage "start" "Install" "Not now"
     FunctionEnd
@@ -173,8 +173,8 @@
   !macroend
 
   !macro hbFrame N
-    File "/oname=$PLUGINSDIR\start${N}.bmp" "${HB_ART}/start${N}.bmp"
-    File "/oname=$PLUGINSDIR\ready${N}.bmp" "${HB_ART}/ready${N}.bmp"
+    File "/oname=$PLUGINSDIR\start${N}.bmp" "${HB_ART}\start${N}.bmp"
+    File "/oname=$PLUGINSDIR\ready${N}.bmp" "${HB_ART}\ready${N}.bmp"
   !macroend
   !macro hbFrames
     !insertmacro hbFrame 0
