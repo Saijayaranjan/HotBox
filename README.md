@@ -31,6 +31,7 @@ HotBox runs the coding agents already installed on your computer (Claude Code, C
 - **Spotify in the sidebar.** Play, pause, skip, and jump to any part of the song.
 - **A send button that burns.** The longer your message, the bigger the fire.
 - **Pixels everywhere.** Dithered animations drawn on small canvases, and all of them respect your system's Reduce Motion setting.
+- **Its own updates.** New versions arrive inside the app, straight from this repository.
 - **A few things we won't tell you about.** One of them likes the Konami code.
 
 <table>
@@ -48,13 +49,15 @@ Get the file for your computer from [Releases](https://github.com/Saijayaranjan/
 
 | Computer                 | File                   |
 | ------------------------ | ---------------------- |
-| Mac with Apple silicon   | `HotBox-1.0.0-arm64`   |
-| Mac with an Intel chip   | `HotBox-1.0.0-x64`     |
+| Mac with Apple silicon   | `HotBox-1.0.0-arm64.dmg` |
+| Mac with an Intel chip   | `HotBox-1.0.0-x64.dmg`   |
 | Windows 10 or 11, 64-bit | `HotBox-1.0.0-x64.exe` |
 
 **Windows:** the installer is not signed yet, so SmartScreen may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
 You also need one agent that is installed and signed in. For example, install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`.
+
+HotBox looks for new versions on this repository's Releases page and offers them inside the app, so you only install by hand once.
 
 HotBox keeps its data in `~/.hotbox`, apart from T3 Code, so both can live on one computer.
 

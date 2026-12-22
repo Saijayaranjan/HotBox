@@ -65,7 +65,9 @@ function WelcomeRouteView() {
   if (environmentId === null || !isWelcomeRoute || dismissed) return <NoProjectsHero />;
   return (
     // Plain first-run setup only: a shortcut into one part of setup goes straight there.
-    <DesktopSignInStep enabled={!reviewProjects && !resumeAgents && setupInstanceId === undefined}>
+    // The account here belongs to T3 Connect, not to HotBox, so HotBox never asks for it at the
+    // start. It is offered beside the phone setup, under its own name.
+    <DesktopSignInStep enabled={false}>
       <WelcomePage
         key={environmentId}
         environmentId={environmentId}

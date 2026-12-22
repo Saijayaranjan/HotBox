@@ -228,7 +228,7 @@ export const make = Effect.gen(function* () {
   // T3 Code reports usage to its makers. HotBox is not theirs and reports to nobody.
   const deniedByPolicy = (yield* ReportsUsage)
     ? ManagedPolicy.deniedBy(yield* ManagedPolicy.ManagedPolicy, "telemetry")
-    : "HotBox does not send usage data.";
+    : "HotBox";
   const settings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
   // A saved choice that cannot be read never turns telemetry on.
   const readSavedTier = Option.match(settings, {
