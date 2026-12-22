@@ -3324,6 +3324,9 @@ function collectUnpackedAsarFiles(
   return output;
 }
 
+/** The bytecode cache made when Windows builds on Windows. It is many small files by design. */
+const SERVER_COMPILE_CACHE_DIRECTORY = "server-compile-cache";
+
 const countPayloadFiles = Effect.fn("desktopArtifact.countPayloadFiles")(function* (root: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -3338,7 +3341,7 @@ const countPayloadFiles = Effect.fn("desktopArtifact.countPayloadFiles")(functio
       const entryPath = path.join(directory, name);
       const kind = yield* resolveEntryType(fs, entryPath, type);
       if (kind === "Directory") {
-        pendingDirectories.push(entryPath);
+        if (name !== SERVER_COMPILE_CACHE_DIRECTORY) pendingDirectories.push(entryPath);
       } else if (kind === "File") {
         count += 1;
       }
