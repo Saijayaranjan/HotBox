@@ -49,8 +49,8 @@ Get the file for your computer from [Releases](https://github.com/Saijayaranjan/
 
 | Computer                 | File                     |
 | ------------------------ | ------------------------ |
-| Mac with Apple silicon   | `HotBox-1.0.1-arm64.dmg` |
-| Windows 10 or 11, 64-bit | `HotBox-1.0.1-x64.exe`   |
+| Mac with Apple silicon   | `HotBox-1.0.2-arm64.dmg` |
+| Windows 10 or 11, 64-bit | `HotBox-1.0.2-x64.exe`   |
 
 A version for Macs with an Intel chip is on the way.
 
@@ -88,7 +88,7 @@ vp install
 ```
 
 ```bash
-node scripts/build-desktop-artifact.ts --platform mac --target zip --arch arm64 --build-version 1.0.1
+node scripts/build-desktop-artifact.ts --platform mac --target zip --arch arm64 --build-version 1.0.2
 ```
 
 Use `--platform win --target nsis --arch x64` on Windows. Builds from a fresh copy leave T3 Connect off. To turn it on, copy `.env.example` to `.env` first.
